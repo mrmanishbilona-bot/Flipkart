@@ -1,101 +1,96 @@
-
 <!DOCTYPE html>
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>My Shopping Store</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>मेरी दुकान</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;font-family:Arial;background:#f1f3f6}
-header{background:#1769d2;color:white;padding:15px}
-h2{margin:5px 0}
-input{padding:12px;width:100%;border:0;border-radius:6px;margin-top:12px}
-nav{display:flex;gap:10px;overflow:auto;background:white;padding:12px}
-button{padding:11px;border:0;border-radius:6px;cursor:pointer}
-nav button{background:#eaf2ff;white-space:nowrap}
-.banner{margin:12px;padding:25px;color:white;background:linear-gradient(120deg,#1769d2,#803dd8);border-radius:10px}
-.products{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px}
-.card{background:white;padding:12px;border-radius:10px}
-.photo{height:110px;background:#eee;display:grid;place-items:center;font-size:50px}
-.price{font-size:19px;color:#1769d2;font-weight:bold}
-.old{text-decoration:line-through;color:#888}
-.green{color:green}
-.card button{width:100%;background:#ffcf33;margin-top:8px}
-#cart{background:white;margin:12px;padding:15px;border-radius:10px}
+  :root { --blue:#1b4de4; --ink:#1c1c1c; --soft:#f3f5fa; --green:#0f9d58; --red:#d93025; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--soft); color:var(--ink); padding-bottom:70px; }
+  header { background:var(--blue); color:#fff; padding:12px 14px; position:sticky; top:0; z-index:10; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  #shopName { font-size:20px; font-weight:700; }
+  .cartBtn { background:#fff; color:var(--blue); border:0; border-radius:20px; padding:8px 14px; font-weight:700; font-size:15px; }
+  #search { width:100%; margin-top:10px; padding:11px 14px; border:0; border-radius:8px; font-size:16px; }
+  .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; padding:12px; }
+  @media(min-width:700px){ .grid{ grid-template-columns:repeat(4,1fr); } }
+  .card { background:#fff; border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; aspect-ratio:1/1; object-fit:cover; background:#e6e9f2; }
+  .info { padding:10px; display:flex; flex-direction:column; gap:4px; flex:1; }
+  .pname { font-size:14px; line-height:1.3; }
+  .price { font-size:17px; font-weight:700; }
+  .mrp { font-size:13px; color:#777; text-decoration:line-through; margin-left:6px; font-weight:400; }
+  .off { color:var(--green); font-size:13px; font-weight:700; }
+  .add { margin-top:auto; background:var(--blue); color:#fff; border:0; border-radius:8px; padding:10px; font-size:15px; font-weight:600; }
+  .empty { padding:40px 20px; text-align:center; color:#666; }
+  .sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; z-index:30; align-items:flex-end; }
+  .sheet.open { display:flex; }
+  .panel { background:#fff; width:100%; max-height:88vh; overflow:auto; border-radius:16px 16px 0 0; padding:16px; }
+  .panel h2 { margin-bottom:12px; }
+  .row { display:flex; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid #eee; }
+  .row img { width:52px; height:52px; border-radius:6px; object-fit:cover; }
+  .row .grow { flex:1; font-size:14px; }
+  .qty button { width:28px; height:28px; border:1px solid #ccc; background:#fff; border-radius:6px; font-size:16px; }
+  input, textarea { width:100%; padding:11px; margin:5px 0; border:1px solid #ccc; border-radius:8px; font-size:16px; font-family:inherit; }
+  .big { width:100%; background:var(--green); color:#fff; border:0; border-radius:10px; padding:14px; font-size:17px; font-weight:700; margin-top:10px; }
+  .ghost { width:100%; background:#fff; color:var(--ink); border:1px solid #ccc; border-radius:10px; padding:12px; font-size:15px; margin-top:8px; }
+  .total { display:flex; justify-content:space-between; font-size:18px; font-weight:700; padding:12px 0; }
+  #qrBox { text-align:center; }
+  #qrBox img { width:230px; max-width:80%; border:1px solid #ddd; border-radius:10px; margin:10px 0; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#222; color:#fff; padding:10px 18px; border-radius:20px; display:none; z-index:50; }
+  .adminLink { text-align:center; padding:20px; font-size:13px; color:#888; }
+  .adminLink a { color:#888; }
 </style>
 </head>
 <body>
+
 <header>
-<h2 id="shop">My Shopping Store</h2>
-<input id="search" placeholder="Search products..." oninput="showProducts()">
+  <div class="top">
+    <div id="shopName"></div>
+    <button class="cartBtn" onclick="openCart()">🛒 कार्ट (<span id="cartCount">0</span>)</button>
+  </div>
+  <input id="search" placeholder="प्रोडक्ट खोजें" oninput="render()">
 </header>
-<nav>
-<button onclick="category='All';showProducts()">All</button>
-<button onclick="category='Mobiles';showProducts()">Mobiles</button>
-<button onclick="category='Fashion';showProducts()">Fashion</button>
-<button onclick="category='Electronics';showProducts()">Electronics</button>
-<button onclick="category='Home';showProducts()">Home</button>
-</nav>
-<section class="banner">
-<h2 id="offer">Special Shopping Offers!</h2>
-<p id="offerText">Shop your favourite products.</p>
-</section>
-<h3 style="padding-left:12px">Popular Products</h3>
-<div class="products" id="products"></div>
-<section id="cart">
-<h3>🛒 Shopping Cart (<span id="count">0</span>)</h3>
-<div id="cartItems"></div>
-<h3 id="total">Total: ₹0</h3>
-<button onclick="checkout()" style="background:#16864b;color:white">Checkout</button>
-</section>
-<script>
-let category="All";
-let cart=[];
-const initial=[
-{id:1,name:"Smartphone",cat:"Mobiles",price:12000,discount:20,emoji:"📱"},
-{id:2,name:"Headphones",cat:"Electronics",price:2000,discount:30,emoji:"🎧"},
-{id:3,name:"Smart Watch",cat:"Electronics",price:3000,discount:15,emoji:"⌚"},
-{id:4,name:"Shoes",cat:"Fashion",price:1800,discount:25,emoji:"👟"}
-];
-function getProducts(){
-try{return JSON.parse(localStorage.getItem("products"))||initial}
-catch{return initial}
-}
-function showProducts(){
-let data=getProducts();
-let q=document.getElementById("search").value.toLowerCase();
-data=data.filter(p=>(category==="All"||p.cat===category)&&p.name.toLowerCase().includes(q));
-document.getElementById("products").innerHTML=data.map(p=>`
-<div class="card">
-<div class="photo">${p.emoji||"📦"}</div>
-<h4>${p.name}</h4>
-<div class="price">₹${Math.round(p.price*(1-p.discount/100))}</div>
-<div class="old">₹${p.price}</div>
-<div class="green">${p.discount}% OFF</div>
-<button onclick="add(${p.id})">Add to Cart</button>
-</div>`).join("");
-let s=JSON.parse(localStorage.getItem("settings")||"{}");
-document.getElementById("shop").innerText=s.name||"My Shopping Store";
-document.getElementById("offer").innerText=s.offer||"Special Shopping Offers!";
-document.getElementById("offerText").innerText=s.text||"Shop your favourite products.";
-}
-function add(id){
-let p=getProducts().find(x=>x.id===id);
-if(!p)return;
-cart.push(p);
-updateCart();
-}
-function updateCart(){
-document.getElementById("count").innerText=cart.length;
-document.getElementById("cartItems").innerHTML=cart.map(p=>`<p>${p.name} - ₹${Math.round(p.price*(1-p.discount/100))}</p>`).join("");
-document.getElementById("total").innerText="Total: ₹"+cart.reduce((s,p)=>s+Math.round(p.price*(1-p.discount/100)),0);
-}
-function checkout(){
-if(!cart.length){alert("Cart is empty");return}
-alert("Demo checkout only. Real payment will be connected through a secure payment gateway.");
-}
-showProducts();
-</script>
-</body>
-</html>
+
+<div id="products" class="grid"></div>
+<div id="empty" class="empty" style="display:none">अभी कोई प्रोडक्ट नहीं मिला।</div>
+
+<div class="adminLink"><a href="#" onclick="openAdminLogin();return false;">दुकानदार लॉगिन</a></div><!-- कार्ट -->
+<div class="sheet" id="cartSheet"><div class="panel">
+  <h2>आपका कार्ट</h2>
+  <div id="cartItems"></div>
+  <div class="total"><span>कुल</span><span id="cartTotal">₹0</span></div>
+  <button class="big" onclick="goCheckout()">ऑर्डर करें और पेमेंट करें</button>
+  <button class="ghost" onclick="closeSheets()">और खरीदारी करें</button>
+</div></div>
+
+<!-- चेकआउट और QR -->
+<div class="sheet" id="paySheet"><div class="panel">
+  <h2>डिलीवरी की जानकारी</h2>
+  <input id="cName" placeholder="आपका नाम">
+  <input id="cPhone" placeholder="मोबाइल नंबर" inputmode="numeric" maxlength="10">
+  <textarea id="cAddr" rows="3" placeholder="पूरा पता"></textarea>
+  <div class="total"><span>चुकाना है</span><span id="payTotal">₹0</span></div>
+  <button class="big" onclick="placeOrder()">ऑर्डर पक्का करें</button>
+  <div id="qrBox" style="display:none">
+    <p>QR स्कैन करके किसी भी UPI ऐप से पेमेंट करें</p>
+    <img id="qrImg" alt="UPI QR">
+    <p style="margin-top:10px;font-size:14px;color:#333">पेमेंट करने के बाद उसका स्क्रीनशॉट यहाँ भेजें, तभी ऑर्डर पक्का होगा।</p>
+    <input id="shotFile" type="file" accept="image/*" style="display:none" onchange="sendShot(event)">
+    <button id="shotBtn" class="big" onclick="document.getElementById('shotFile').click()">पेमेंट का स्क्रीनशॉट भेजें</button>
+    <div id="shotDone" style="display:none;margin-top:12px;padding:12px;background:#e6f4ea;color:#0b6b2e;border-radius:10px;font-weight:700">आपका पेमेंट स्क्रीनशॉट मिल गया। ऑर्डर पक्का हो गया है, दुकानदार जल्द ही आपसे संपर्क करेगा।</div>
+  </div>
+  <button class="ghost" onclick="closeSheets()">बंद करें</button>
+</div></div>
+
+<!-- एडमिन लॉगिन -->
+<div class="sheet" id="loginSheet"><div class="panel">
+  <h2>दुकानदार लॉगिन</h2>
+  <input id="aEmail" type="email" placeholder="ईमेल">
+  <input id="aPass" type="password" placeholder="पासवर्ड">
+  <button class="big" onclick="adminLogin()">लॉगिन</button>
+  <button class="ghost" onclick="closeSheets()">बंद करें</button>
+</div></div>
+
+<div class="toast" id="toast"></div>
