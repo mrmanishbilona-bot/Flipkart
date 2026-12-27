@@ -94,3 +94,90 @@
 </div></div>
 
 <div class="toast" id="toast"></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, getDoc, setDoc, deleteDoc, doc, updateDoc, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+// ====== यहाँ सिर्फ दुकान का नाम बदलो। QR एडमिन पैनल से बदलेगा ======
+const SHOP_NAME = "मेरी दुकान";
+let QR_IMAGE = "";
+// ============================================
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAVT081EtX0hXXh6MH-_McLzhfQ-6OfJDs",
+  authDomain: "my-online-shop-fa55e.firebaseapp.com",
+  projectId: "my-online-shop-fa55e",
+  storageBucket: "my-online-shop-fa55e.firebasestorage.app",
+  messagingSenderId: "878230828591",
+  appId: "1:878230828591:web:abd55d7bab9b3fa7cff8da"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+document.getElementById('shopName').textContent = SHOP_NAME;
+document.title = SHOP_NAME;
+
+let products = [];
+let cart = JSON.parse(localStorage.getItem('cart') || '[]');
+let isAdmin = false;
+
+const $ = id => document.getElementById(id);
+const rupee = n => '₹' + Number(n).toLocaleString('en-IN');
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none',2200); }
+function salePrice(p){ return Math.round(p.price - (p.price * (p.discount||0) / 100)); }
+
+async function loadProducts(){
+  const snap = await getDocs(query(collection(db,'products'), orderBy('createdAt','desc')));
+  products = snap.docs.map(d => ({id:d.id, ...d.data()}));
+  render();
+}
+
+window.render = function(){
+  const q = $('search').value.trim().toLowerCase();
+  const list = products.filter(p => p.name.toLowerCase().includes(q));
+  $('empty').style.display = list.length ? 'none' : 'block';
+  $('products').innerHTML = list.map(p => 
+    <div class="card">
+      <img src="${p.image||''}" alt="" loading="lazy">
+      <div class="info">
+        <div class="pname">${p.name}</div>
+        <div class="price">${rupee(salePrice(p))}${p.discount>0 ? <span class="mrp">${rupee(p.price)}</span> : ''}</div>
+        ${p.discount>0 ? <div class="off">${p.discount}% की छूट</div> : ''}
+        <button class="add" onclick="addToCart('${p.id}')">कार्ट में डालें</button>
+        ${isAdmin ? <button class="ghost" onclick="editProduct('${p.id}')">बदलें</button><button class="ghost" onclick="removeProduct('${p.id}')">हटाएँ</button> : ''}
+      </div>
+    </div>).join('');
+  updateCartCount();
+};
+
+/* ---------- कार्ट ---------- */
+function saveCart(){ localStorage.setItem('cart', JSON.stringify(cart)); updateCartCount(); }
+function updateCartCount(){ $('cartCount').textContent = cart.reduce((s,i)=>s+i.qty,0); }
+window.addToCart = function(id){
+  const found = cart.find(i=>i.id===id);
+  if(found) found.qty++; else cart.push({id, qty:1});
+  saveCart(); toast('कार्ट में जुड़ गया');
+};
+function cartTotal(){
+  return cart.reduce((s,i)=>{ const p=products.find(x=>x.id===i.id); return s + (p ? salePrice(p)*i.qty : 0); },0);
+}
+window.openCart = function(){
+  closeSheets();
+  const rows = cart.map(i=>{
+    const p = products.find(x=>x.id===i.id); if(!p) return '';
+    return <div class="row"><img src="${p.image||''}"><div class="grow">${p.name}<br><b>${rupee(salePrice(p))}</b></div>
+      <div class="qty"><button onclick="chg('${i.id}',-1)">−</button> ${i.qty} <button onclick="chg('${i.id}',1)">+</button></div></div>;
+  }).join('');
+  $('cartItems').innerHTML = rows || '<div class="empty">कार्ट खाली है</div>';
+  $('cartTotal').textContent = rupee(cartTotal());
+  $('cartSheet').classList.add('open');
+};
+window.chg = function(id,d){
+  const i = cart.find(x=>x.id===id); if(!i) return;
+  i.qty += d; if(i.qty<=0) cart = cart.filter(x=>x.id!==id);
+  saveCart(); openCart();
+};
+window.closeSheets = function(){ document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('open')); };
