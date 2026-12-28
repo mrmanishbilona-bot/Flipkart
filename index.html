@@ -155,12 +155,11 @@ window.render = function(){
   updateCartCount();
 };
 
-/* कार्ट */
 function saveCart(){ localStorage.setItem('cart', JSON.stringify(cart)); updateCartCount(); }
 function updateCartCount(){ $('cartCount').textContent = cart.reduce((s,i)=>s+i.qty,0); }
 window.addToCart = function(id){
   const found = cart.find(i=>i.id===id);
-  if(found) found.qty++; else cart.push({id, qty:1});
+  if(found){ found.qty++; } else { cart.push({id, qty:1}); }
   saveCart(); toast('कार्ट में जुड़ गया');
 };
 function cartTotal(){
@@ -179,12 +178,11 @@ window.openCart = function(){
 window.chg = function(id,d){
   const i = cart.find(x=>x.id===id); if(!i) return;
   i.qty += d;
-  if(i.qty <= 0) cart = cart.filter(x=>x.id!==id);
+  if(i.qty < 1){ cart = cart.filter(x=>x.id!==id); }
   saveCart(); openCart();
 };
 window.closeSheets = function(){ document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('open')); };
 
-/* चेकआउट और पेमेंट स्क्रीनशॉट */
 window.sendShot = function(ev){
   const file = ev.target.files[0]; if(!file || !currentOrderId) return;
   const reader = new FileReader();
@@ -231,7 +229,6 @@ window.placeOrder = async function(){
   cart = []; saveCart();
 };
 
-/* एडमिन लॉगिन */
 window.openAdminLogin = function(){ closeSheets(); $('loginSheet').classList.add('open'); };
 window.adminLogin = async function(){
   try{ await signInWithEmailAndPassword(auth, $('aEmail').value.trim(), $('aPass').value); closeSheets(); toast('लॉगिन हो गया'); }
@@ -243,10 +240,9 @@ onAuthStateChanged(auth, user => {
   isAdmin = !!user;
   $('adminBar').style.display = isAdmin ? 'block' : 'none';
   render();
-  if(isAdmin) loadOrders();
+  if(isAdmin){ loadOrders(); }
 });
 
-/* एडमिन: प्रोडक्ट */
 window.saveProduct = async function(){
   const name = $('pName').value.trim();
   const price = Number($('pPrice').value);
@@ -275,7 +271,6 @@ window.removeProduct = async function(id){
   loadProducts();
 };
 
-/* एडमिन: ऑर्डर और हिसाब */
 async function loadOrders(){
   const snap = await getDocs(query(collection(db,'orders'), orderBy('createdAt','desc')));
   const todayStr = new Date().toDateString();
@@ -311,7 +306,6 @@ window.delOrder = async function(id){
   await deleteDoc(doc(db,'orders',id)); loadOrders();
 };
 
-/* पेमेंट QR */
 function showQrPreview(){
   if($('qrPreview')){
     $('qrPreview').src = QR_IMAGE;
@@ -361,9 +355,9 @@ loadProducts();
 
 <div id="adminBar" style="display:none;padding:12px;background:#fff;margin:12px;border-radius:10px">
   <h2>दुकानदार पैनल</h2>
+  <input id="pName" placeholder="प्रोडक्ट का नाम">
 
-<input id="pName" placeholder="प्रोडक्ट का नाम">
-  <input id="pPrice" type="number" placeholder="कीमत (₹)">
+<input id="pPrice" type="number" placeholder="कीमत (₹)">
   <input id="pDisc" type="number" placeholder="छूट कितने प्रतिशत">
   <input id="pImg" placeholder="फोटो का लिंक">
   <button id="saveBtn" class="big" onclick="saveProduct()">प्रोडक्ट सेव करें</button>
