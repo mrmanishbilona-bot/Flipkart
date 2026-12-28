@@ -93,16 +93,14 @@
   <button class="ghost" onclick="closeSheets()">बंद करें</button>
 </div></div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast"></div
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, addDoc, getDocs, getDoc, setDoc, deleteDoc, doc, updateDoc, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
-// ====== यहाँ सिर्फ दुकान का नाम बदलो। QR एडमिन पैनल से बदलेगा ======
 const SHOP_NAME = "मेरी दुकान";
 let QR_IMAGE = "";
-// ============================================
 
 const firebaseConfig = {
   apiKey: "AIzaSyAVT081EtX0hXXh6MH-_McLzhfQ-6OfJDs",
@@ -123,21 +121,25 @@ document.title = SHOP_NAME;
 let products = [];
 let cart = JSON.parse(localStorage.getItem('cart') || '[]');
 let isAdmin = false;
+let currentOrderId = null;
+let editingId = null;
 
 const $ = id => document.getElementById(id);
 const rupee = n => '₹' + Number(n).toLocaleString('en-IN');
-function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none',2200); }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>{ t.style.display='none'; },2200); }
 function salePrice(p){ return Math.round(p.price - (p.price * (p.discount||0) / 100)); }
 
 async function loadProducts(){
-  const snap = await getDocs(query(collection(db,'products'), orderBy('createdAt','desc')));
-  products = snap.docs.map(d => ({id:d.id, ...d.data()}));
+  try{
+    const snap = await getDocs(query(collection(db,'products'), orderBy('createdAt','desc')));
+    products = snap.docs.map(d => ({id:d.id, ...d.data()}));
+  }catch(e){ products = []; }
   render();
 }
 
 window.render = function(){
   const q = $('search').value.trim().toLowerCase();
-  const list = products.filter(p => p.name.toLowerCase().includes(q));
+  const list = products.filter(p => (p.name||'').toLowerCase().includes(q));
   $('empty').style.display = list.length ? 'none' : 'block';
   $('products').innerHTML = list.map(p => 
     <div class="card">
@@ -153,7 +155,7 @@ window.render = function(){
   updateCartCount();
 };
 
-/* ---------- कार्ट ---------- */
+/* कार्ट */
 function saveCart(){ localStorage.setItem('cart', JSON.stringify(cart)); updateCartCount(); }
 function updateCartCount(){ $('cartCount').textContent = cart.reduce((s,i)=>s+i.qty,0); }
 window.addToCart = function(id){
@@ -168,8 +170,7 @@ window.openCart = function(){
   closeSheets();
   const rows = cart.map(i=>{
     const p = products.find(x=>x.id===i.id); if(!p) return '';
-    return <div class="row"><img src="${p.image||''}"><div class="grow">${p.name}<br><b>${rupee(salePrice(p))}</b></div>
-      <div class="qty"><button onclick="chg('${i.id}',-1)">−</button> ${i.qty} <button onclick="chg('${i.id}',1)">+</button></div></div>;
+    return <div class="row"><img src="${p.image||''}"><div class="grow">${p.name}<br><b>${rupee(salePrice(p))}</b></div><div class="qty"><button onclick="chg('${i.id}',-1)">−</button> ${i.qty} <button onclick="chg('${i.id}',1)">+</button></div></div>;
   }).join('');
   $('cartItems').innerHTML = rows || '<div class="empty">कार्ट खाली है</div>';
   $('cartTotal').textContent = rupee(cartTotal());
@@ -177,7 +178,206 @@ window.openCart = function(){
 };
 window.chg = function(id,d){
   const i = cart.find(x=>x.id===id); if(!i) return;
-  i.qty += d; if(i.qty<=0) cart = cart.filter(x=>x.id!==id);
+  i.qty += d;
+  if(i.qty <= 0) cart = cart.filter(x=>x.id!==id);
   saveCart(); openCart();
 };
 window.closeSheets = function(){ document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('open')); };
+
+/* चेकआउट और पेमेंट स्क्रीनशॉट */
+window.sendShot = function(ev){
+  const file = ev.target.files[0]; if(!file || !currentOrderId) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = async () => {
+      const max = 900;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const data = c.toDataURL('image/jpeg', 0.7);
+      try{
+        await updateDoc(doc(db,'orders',currentOrderId), {screenshot: data, status:'स्क्रीनशॉट आ गया, जाँच बाकी'});
+        $('shotBtn').style.display = 'none';
+        $('shotDone').style.display = 'block';
+      }catch(err){ toast('स्क्रीनशॉट नहीं गया, दोबारा कोशिश करें'); }
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+  ev.target.value = '';
+};
+window.goCheckout = function(){
+  if(!cart.length){ toast('पहले कुछ कार्ट में डालें'); return; }
+  closeSheets();
+  $('payTotal').textContent = rupee(cartTotal());
+  $('qrBox').style.display = 'none';
+  $('paySheet').classList.add('open');
+};
+window.placeOrder = async function(){
+  const name = $('cName').value.trim(), phone = $('cPhone').value.trim(), addr = $('cAddr').value.trim();
+  if(!name  phone.length < 10  !addr){ toast('नाम, 10 अंक का नंबर और पता भरें'); return; }
+  if(!QR_IMAGE){ toast('अभी ऑनलाइन पेमेंट चालू नहीं है, कुछ देर बाद कोशिश करें'); return; }
+  const total = cartTotal();
+  const items = cart.map(i=>{ const p=products.find(x=>x.id===i.id); return p ? {name:p.name, qty:i.qty, price:salePrice(p)} : null; }).filter(Boolean);
+  try{
+    const ref = await addDoc(collection(db,'orders'), {name, phone, addr, items, total, status:'पेमेंट बाकी', createdAt: serverTimestamp()});
+    currentOrderId = ref.id;
+  }catch(e){ toast('ऑर्डर सेव नहीं हुआ, दोबारा कोशिश करें'); return; }
+  $('shotDone').style.display = 'none'; $('shotBtn').style.display = 'block';
+  $('qrImg').src = QR_IMAGE;
+  $('qrBox').style.display = 'block';
+  cart = []; saveCart();
+};
+
+/* एडमिन लॉगिन */
+window.openAdminLogin = function(){ closeSheets(); $('loginSheet').classList.add('open'); };
+window.adminLogin = async function(){
+  try{ await signInWithEmailAndPassword(auth, $('aEmail').value.trim(), $('aPass').value); closeSheets(); toast('लॉगिन हो गया'); }
+  catch(e){ toast('ईमेल या पासवर्ड गलत है'); }
+};
+window.adminLogout = async function(){ await signOut(auth); };
+
+onAuthStateChanged(auth, user => {
+  isAdmin = !!user;
+  $('adminBar').style.display = isAdmin ? 'block' : 'none';
+  render();
+  if(isAdmin) loadOrders();
+});
+
+/* एडमिन: प्रोडक्ट */
+window.saveProduct = async function(){
+  const name = $('pName').value.trim();
+  const price = Number($('pPrice').value);
+  const discount = Number($('pDisc').value || 0);
+  const image = $('pImg').value.trim();
+  if(!name || !price){ toast('नाम और कीमत ज़रूरी है'); return; }
+  const data = {name, price, discount, image};
+  if(editingId){ await updateDoc(doc(db,'products',editingId), data); }
+  else { await addDoc(collection(db,'products'), {...data, createdAt: serverTimestamp()}); }
+  editingId = null;
+  ['pName','pPrice','pDisc','pImg'].forEach(i=>{ $(i).value=''; });
+  $('saveBtn').textContent = 'प्रोडक्ट सेव करें';
+  toast('सेव हो गया');
+  loadProducts();
+};
+window.editProduct = function(id){
+  const p = products.find(x=>x.id===id); if(!p) return;
+  editingId = id;
+  $('pName').value=p.name; $('pPrice').value=p.price; $('pDisc').value=p.discount0; $('pImg').value=p.image'';
+  $('saveBtn').textContent = 'बदलाव सेव करें';
+  window.scrollTo({top:0,behavior:'smooth'});
+};
+window.removeProduct = async function(id){
+  if(!confirm('इस प्रोडक्ट को हटाना है?')) return;
+  await deleteDoc(doc(db,'products',id));
+  loadProducts();
+};
+
+/* एडमिन: ऑर्डर और हिसाब */
+async function loadOrders(){
+  const snap = await getDocs(query(collection(db,'orders'), orderBy('createdAt','desc')));
+  const todayStr = new Date().toDateString();
+  let allCount=0, allPaidAmt=0, todayCount=0, todayPaid=0, todayPaidAmt=0, pending=0;
+  snap.docs.forEach(d=>{
+    const o = d.data();
+    const isToday = o.createdAt && o.createdAt.toDate && o.createdAt.toDate().toDateString() === todayStr;
+    const paid = o.status === 'पेमेंट मिल गया';
+    allCount++;
+    if(paid){ allPaidAmt += o.total||0; } else { pending++; }
+    if(isToday){ todayCount++; if(paid){ todayPaid++; todayPaidAmt += o.total||0; } }
+  });
+  const box = (label, val) => <div style="background:#f3f5fa;border-radius:10px;padding:10px"><div style="font-size:12px;color:#666">${label}</div><div style="font-size:20px;font-weight:700">${val}</div></div>;
+  $('stats').innerHTML =
+    box('आज के ऑर्डर', todayCount) +
+    box('आज का पेमेंट', rupee(todayPaidAmt)) +
+    box('आज पेमेंट वाले ऑर्डर', todayPaid) +
+    box('कुल ऑर्डर', allCount) +
+    box('कुल पेमेंट', rupee(allPaidAmt)) +
+    box('पेमेंट बाकी ऑर्डर', pending);
+  $('ordersList').innerHTML = snap.docs.map(d=>{
+    const o = d.data();
+    const paid = o.status === 'पेमेंट मिल गया';
+    return <div class="row" style="display:block"><b>${o.name}</b> · ${o.phone} · ${rupee(o.total)}<br>${o.addr}<br>${(o.items||[]).map(i=>i.name+' x'+i.qty).join(', ')}<br><b style="color:${paid?'#0f9d58':'#d93025'}">${o.status||''}</b>${o.screenshot ? <br><img src="${o.screenshot}" style="width:160px;border:1px solid #ddd;border-radius:8px;margin-top:6px"> : ''}${!paid ? <br><button class="ghost" onclick="markPaid('${d.id}')">पेमेंट मिल गया</button> : ''}<button class="ghost" onclick="delOrder('${d.id}')">ऑर्डर हटाएँ</button></div>;
+  }).join('') || '<div class="empty">अभी कोई ऑर्डर नहीं</div>';
+}
+window.markPaid = async function(id){
+  await updateDoc(doc(db,'orders',id), {status:'पेमेंट मिल गया'});
+  toast('ऑर्डर पक्का हो गया'); loadOrders();
+};
+window.delOrder = async function(id){
+  if(!confirm('ये ऑर्डर हटाना है?')) return;
+  await deleteDoc(doc(db,'orders',id)); loadOrders();
+};
+
+/* पेमेंट QR */
+function showQrPreview(){
+  if($('qrPreview')){
+    $('qrPreview').src = QR_IMAGE;
+    $('qrPreview').style.display = QR_IMAGE ? 'block' : 'none';
+    $('qrNone').style.display = QR_IMAGE ? 'none' : 'block';
+  }
+}
+async function loadPay(){
+  try{
+    const s = await getDoc(doc(db,'settings','payment'));
+    if(s.exists()){ QR_IMAGE = s.data().qrImage || ''; }
+  }catch(e){}
+  showQrPreview();
+}
+window.pickQr = function(ev){
+  const file = ev.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = async () => {
+      const max = 700;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const data = c.toDataURL('image/jpeg', 0.85);
+      try{
+        await setDoc(doc(db,'settings','payment'), {qrImage: data});
+        QR_IMAGE = data; showQrPreview(); toast('नया QR लग गया');
+      }catch(err){ toast('QR सेव नहीं हुआ, दोबारा कोशिश करें'); }
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+  ev.target.value = '';
+};
+window.removeQr = async function(){
+  if(!confirm('QR हटाना है?')) return;
+  await setDoc(doc(db,'settings','payment'), {qrImage:''});
+  QR_IMAGE=''; showQrPreview();
+  toast('QR हटा दिया');
+};
+
+loadPay();
+loadProducts();
+</script>
+
+<div id="adminBar" style="display:none;padding:12px;background:#fff;margin:12px;border-radius:10px">
+  <h2>दुकानदार पैनल</h2>
+
+<input id="pName" placeholder="प्रोडक्ट का नाम">
+  <input id="pPrice" type="number" placeholder="कीमत (₹)">
+  <input id="pDisc" type="number" placeholder="छूट कितने प्रतिशत">
+  <input id="pImg" placeholder="फोटो का लिंक">
+  <button id="saveBtn" class="big" onclick="saveProduct()">प्रोडक्ट सेव करें</button>
+  <h3 style="margin-top:16px">हिसाब</h3>
+  <div id="stats" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"></div>
+  <h3 style="margin-top:16px">पेमेंट QR</h3>
+  <img id="qrPreview" style="display:none;width:200px;max-width:70%;border:1px solid #ddd;border-radius:10px;margin:8px 0" alt="QR">
+  <p id="qrNone" style="color:#777">अभी कोई QR नहीं लगा है</p>
+  <input id="qrFile" type="file" accept="image/*" style="display:none" onchange="pickQr(event)">
+  <button class="big" onclick="document.getElementById('qrFile').click()">QR की फोटो चुनें (नया या बदलने के लिए)</button>
+  <button class="ghost" onclick="removeQr()">QR हटाएँ</button>
+  <h3 style="margin-top:16px">ऑर्डर</h3>
+  <div id="ordersList"></div>
+  <button class="ghost" onclick="adminLogout()">लॉगआउट</button>
+</div>
+</body>
+</html>
